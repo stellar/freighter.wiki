@@ -12,7 +12,13 @@ The Background is encrypting and storing sensitive user information and also mak
 
 ## Message Listener
 
-Chrome extensions have a built in "message listener" that is structured much like a DOM event listener.
+Chrome extensions have a built in "message listener" that is structured much like a DOM event listener. Messages are sent to Background using `chrome.runtime.sendMessage()`. Content Script and Popup both are able to directly send messages to Background as they are inside the extension. Any entities outside of these 2 cannot send messages to our Background **directly**, a distinction we will explore later.
+
+A message sent by `chrome.runtime.sendMessage()` takes the message to be sent as the first param and the response from background as the second. In Background, all of these messages are caught by `chrome.runtime.onMessage.addListener`, which must know how to properly handle each distinct message it receives. To distinguish between, say, a message requesting to create account versus a message requesting to sign a transaction, every message is required to have a `type`. The message `type` is a string, and works similar to an Action type in Redux. Also similar to Redux Actions, we save all types as constants in the Background folder. In "message listener", we are now able to check the type of the request, and then react accordingly, similar to a reducer.
+
+The message listener returns a function that has a param called `sendResponse`. Once we finish with whatever action we are completing, we call this function with the data we need to return to the user. This response is handed back to `chrome.runtime.sendMessage()`. We wrap `sendMessage` in a Promise and resolve using the response.
+
+## What is stored in Background
 
 There are 4 things stored in Background: encrypted wallet, wallet key ID, application state, and url allow list.
 
