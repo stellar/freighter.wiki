@@ -10,7 +10,7 @@ Background serves as the backend, while the Popup and the Content Script are the
 
 The Background is encrypting and storing sensitive user information and also making requests to Horizon. The idea is for Content Script and Popup to have access a simple Promise-based API to get the data they need, much like a traditional RESTful API. The user facing components can call a method like `createAccount` and simply return the data needed; Background will handle the work of creating, funding, and encrypting the account. Another bonus to this type of structure is that sensitive data can be stored in a more secure way. Private keys, for example, will never available to the client.
 
-## Message Listener
+### Message Listener
 
 Chrome extensions have a built in "message listener" that is structured much like a DOM event listener. Messages are sent to Background using `chrome.runtime.sendMessage()`. Content Script and Popup both are able to directly send messages to Background as they are inside the extension. Any entities outside of these 2 cannot send messages to our Background **directly**, a distinction we will explore later.
 
@@ -18,12 +18,24 @@ A message sent by `chrome.runtime.sendMessage()` takes the message to be sent as
 
 The message listener returns a function that has a param called `sendResponse`. Once we finish with whatever action we are completing, we call this function with the data we need to return to the user. This response is handed back to `chrome.runtime.sendMessage()`. We wrap `sendMessage` in a Promise and resolve using the response.
 
-## What is stored in Background
+### What is stored in Background local storage
 
-There are 4 things stored in Background: encrypted wallet, wallet key ID, application state, and url allow list.
+There are 4 things stored in Background local storage: encrypted wallet, wallet key ID, application state, and url allow list. These are all currently stored in local storage in plain text, but the plan is to move them to Chrome's virtual storage (chrome.storage). `@stellar/wallet-sdk` needs to be updated to support this.
 
-The wallet is created during onboarding when the UI calls `loadAccount 
+The wallet is created during onboarding when the UI calls `loadAccount`. It saves the generated wallet in local storage along with the key id.
 
-* The Popup is the UI with which the end user will be interacting, separating all UI concerns into one folder. This is structured as a traditional React/Redux app, hydrating the store from the Background. Any view the end user interacts with (from onboarding, to account status, to interstitial screens to confirm a website's access to Lyra data) are all stored here. This allows for ease of sharing styles and Redux store. On page load, we call `loadAccount` to get the current data about the user from Background and hydrate the store.
+Application state is what we use to determine where the user is in the onboarding process. It is updated as we complete certain tasks, such as creating a new wallet or confirming a mnemonic phrase. 
 
-We use react-router to show appropriate views while maintaining one store throughout. Several routes 
+The allow list is an array of url's the user has confirmed are safe. If a url makes a request for a public key and it is on the allow list, Background will simply send the data back. Otherwise, it will open a new window with a prompt asking the user if the website is okay to trust.
+
+### What is stored in Background Redux store
+
+Because Background runs for as long as Chrome is open, we can store some sensitive data in memory so we have access to it without it ever being available in plain text. We do this by saving public key, mnemonic phrase, and private key in a separate Redux store for Background.
+
+As soon as a user creates/recovers an account, their public key will be added to the current state. The same is true of mnemonic phrase. When the UI requests either of them, we retrieve them from the Redux store and transmit them.
+
+Private key is also stored in Redux. This is useful for signing transactions. However, this is different than public keys and mnemonic phrases in that we require a user to enter their password to retrieve the private key from the wallet and store it in Redux. Upon password enter, we also start a timer that removes the private key from the store after a certain amount of time, thus creating a small window in which Background has access to the private key. Also, we never transmit the private key to the UI, instead opting to transmit a flag that simply tells the UI if Background currently have the private key or not.
+
+## The Popup is the UI with which the end user will be interacting, separating all UI concerns into one folder. This is structured as a traditional React/Redux app, hydrating the store from the Background. Any view the end user interacts with (from onboarding, to account status, to interstitial screens to confirm a website's access to Lyra data) are all stored here. This allows for ease of sharing styles and Redux store. On page load, we call `loadAccount` to get the current data about the user from Background and hydrate the store.
+
+We use react-router to show appropriate views while maintaining one store throughout. Several routes serve multiple purposes, redirecting to certain UI's based on what state the user is in. For example, if a user is new, the `/` route will lead to a screen that lets the user start a new account or retrieve an old account. But, if that user has confirmed their mnemonic phrase and we have their public key, we show them their account details. This is done by checking to see what keys we have stored in memory and what their application state is. Application state is generally more valuable in knowing where a user left off in onboarding while checking for the existence of public/private keys is more valuable in knowing if a user needs to authenticate.
