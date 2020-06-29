@@ -4,7 +4,7 @@ This is a description of the thoughts behind the setup of the codebase for versi
 
 As with any Chrome extension, Lyra is constructed of 3 main parts: **Background**, **Popup**, and **Content Script**. Because of this, each one has its own folder in the `src/` folder.
 
-Background serves as the backend, while the Popup and the Content Script are the user facing components. Content Script and Popup will be requesting from and delivering to Background.
+Background serves as the backend, while the Popup and the Content Script are the user facing components. Content Script and Popup will be requesting from and delivering to Background, and are the only components with the ability to do this.
 
 ## Background
 
@@ -36,6 +36,22 @@ As soon as a user creates/recovers an account, their public key will be added to
 
 Private key is also stored in Redux. This is useful for signing transactions. However, this is different than public keys and mnemonic phrases in that we require a user to enter their password to retrieve the private key from the wallet and store it in Redux. Upon password enter, we also start a timer that removes the private key from the store after a certain amount of time, thus creating a small window in which Background has access to the private key. Also, we never transmit the private key to the UI, instead opting to transmit a flag that simply tells the UI if Background currently have the private key or not.
 
-## The Popup is the UI with which the end user will be interacting, separating all UI concerns into one folder. This is structured as a traditional React/Redux app, hydrating the store from the Background. Any view the end user interacts with (from onboarding, to account status, to interstitial screens to confirm a website's access to Lyra data) are all stored here. This allows for ease of sharing styles and Redux store. On page load, we call `loadAccount` to get the current data about the user from Background and hydrate the store.
+## Popup
+
+The Popup is the UI with which the end user will be interacting, separating all UI concerns into one folder. This is structured as a traditional React/Redux app, hydrating the store from the Background. Any view the end user interacts with (from onboarding, to account status, to interstitial screens to confirm a website's access to Lyra data) are all stored here. This allows for ease of sharing styles and Redux store. On page load, we call `loadAccount` to get the current data about the user from Background and hydrate the store.
+
+### What is stored in Popup Redux store
+
+We only store values that are needed across different screens in Redux. This includes public key, application state, any errors Background has sent us, and a boolean telling us if Background currently has access to the private key (though not the private key itself).
+
+### Routing
 
 We use react-router to show appropriate views while maintaining one store throughout. Several routes serve multiple purposes, redirecting to certain UI's based on what state the user is in. For example, if a user is new, the `/` route will lead to a screen that lets the user start a new account or retrieve an old account. But, if that user has confirmed their mnemonic phrase and we have their public key, we show them their account details. This is done by checking to see what keys we have stored in memory and what their application state is. Application state is generally more valuable in knowing where a user left off in onboarding while checking for the existence of public/private keys is more valuable in knowing if a user needs to authenticate.
+
+If the user is navigated to a screen that requires a public key or the private key, we redirect them to `/unlock-account` to authenticate and retrieve the keys from Background before they are passed on to their ultimate destination.
+
+## Content Script
+
+Content Script is what the extension loads on a client website when a user has Lyra installed. This is the second user facing component of the  extension. This is the gateway for a client website to interact with Lyra. Content Script shares the same `window` as a client website. So a client site, like `laboratory.stellar.org` for example, can use `window.postMessage` to directly communicate with Content Script by post a messge **to its own window.** This is valuable because although a client site can't communicate directly with Background, Content Script can. So, a client site will tag a message as being for Lyra, and then post it to itself. Content Script will listen to that message, determine that it is intended for Lyra, and then pass on to Background. Background will check the requesting site against the allow list and then either **a)** determine everything checks out and send the data back to Content Script (which will in turn pass on to the client) or **b)** open a new window asking the end user to confirm that they want to allow the website to complete the action before Background moves on to scenario **a**. 
+
+The plan is to have this `window.postMessage` system wrapped in a separate npm module that a client website can install and implement. They should be able to call simple methods like `const publicKey = await lyraAPI.getPublicKey();` to get the data they want. 
