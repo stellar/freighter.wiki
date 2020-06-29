@@ -4,6 +4,12 @@ This is a description of the thoughts behind the setup of the codebase for versi
 
 As with any Chrome extension, Lyra is constructed of 3 main parts: **Background**, **Popup**, and **Content Script**. Because of this, each one has its own folder in the `src/` folder.
 
+Background is a script that is run by the extension on browser load, and due to our configuration, will run until the browser is closed. It is run in a headless environment by the extension, so it has access to all Web API's.
+
+Popup is the UI for the extension itself.
+
+Content Script is a script that runs when a new web page is opened. This is the "gateway" from the page to the extension.
+
 Background serves as the backend, while the Popup and the Content Script are the user facing components. Content Script and Popup will be requesting from and delivering to Background, and are the only components with the ability to do this.
 
 ## Background
